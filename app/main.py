@@ -39,6 +39,27 @@ def main():
                     "required": ["file_path"]
                 }
             }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "Write",
+                "description": "Write content to a file",
+                "parameters": {
+                    "type": "object",
+                    "required": ["file_path", "content"],
+                    "properties": {
+                        "file_path": {
+                            "type": "string",
+                            "description": "The path of the file to write to"
+                        },
+                        "content": {
+                            "type": "string",
+                            "description": "The content to write to the file"
+                        }
+                    }
+                }
+            }
         }
     ]
 
@@ -81,12 +102,26 @@ def main():
             break
 
         for tool_call in tool_calls:
+            function_name = tool_call.function.name
             arguments = json.loads(tool_call.function.arguments or "{}")
 
-            file_path = arguments["file_path"]
+            if function_name == "Read":
+                file_path = arguments["file_path"]
 
-            with open(file_path, "r", encoding="utf-8") as f:
-                result = f.read()
+                with open(file_path, "r", encoding="utf-8") as f:
+                    result = f.read()
+
+            elif function_name == "Write":
+                file_path = arguments["file_path"]
+                content = arguments["content"]
+
+                with open(file_path, "w", encoding="utf-8") as f:
+                    f.write(content)
+
+                result = f"Successfully wrote to {file_path}"
+
+            else:
+                result = f"Unknown tool: {function_name}"
 
             messages.append(
                 {
