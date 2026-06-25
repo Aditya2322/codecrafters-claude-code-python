@@ -1,6 +1,7 @@
 import argparse
 import os
-import sys
+import json
+import re
 
 from openai import OpenAI
 
@@ -19,34 +20,57 @@ def main():
     client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
 
     chat = client.chat.completions.create(
-    model="anthropic/claude-haiku-4.5",
-    messages=[{"role": "user", "content": args.p}],
-    max_tokens=50,
-    tools=[
-        {
-            "type": "function",
-            "function": {
-                "name": "Read",
-                "description": "Read and return the contents of a file",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "file_path": {
-                            "type": "string",
-                            "description": "The path to the file to read"
-                        }
-                    },
-                    "required": ["file_path"]
+        model="anthropic/claude-haiku-4.5",
+        messages=[{"role": "user", "content": args.p}],
+        tools=[
+            {
+                "type": "function",
+                "function": {
+                    "name": "Read",
+                    "description": "Read and return the contents of a file",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "file_path": {
+                                "type": "string",
+                                "description": "The path to the file to read"
+                            }
+                        },
+                        "required": ["file_path"]
+                    }
                 }
             }
-        }
-    ]
-)
+        ]
+    )
 
     if not chat.choices:
         raise RuntimeError("no choices in response")
 
-    print(chat.choices[0].message.content)
+    message = chat.choices[0].message
+
+    if message.tool_calls:
+        tool_call = message.tool_calls[0]
+
+        arguments = json.loads(tool_call.function.arguments or "{}")
+
+        file_path = (
+            arguments.get("file_path")
+            or arguments.get("path")
+            or arguments.get("filename")
+        )
+
+        if not file_path:
+            match = re.search(r"`([^`]+)`", args.p)
+            if match:
+                file_path = match.group(1)
+
+        if not file_path:
+            raise RuntimeError("Could not determine file path")
+
+        with open(file_path, "r", encoding="utf-8") as f:
+            print(f.read(), end="")
+    else:
+        print(message.content or "", end="")
 
 
 if __name__ == "__main__":
